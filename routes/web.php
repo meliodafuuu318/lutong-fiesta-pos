@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Web\AuthController;
 use App\Http\Controllers\Web\DailyItemController;
+use App\Http\Controllers\Web\DeliveryAddressController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\ExpenseController;
 use App\Http\Controllers\Web\ItemAnalyticsController;
@@ -11,6 +12,8 @@ use App\Http\Controllers\Web\PaymentController;
 use App\Http\Controllers\Web\PushSubscriptionController;
 use App\Http\Controllers\Web\TransactionController;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/delivery-addresses', [DeliveryAddressController::class, 'index'])->name('delivery-addresses.index');
 
 Route::middleware(['no-store', 'guest'])->group(function () {
     Route::get('/', [AuthController::class, 'showLogin'])->name('login');

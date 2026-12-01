@@ -1436,6 +1436,172 @@ if (orderForm && quantityDialog && orderConfirmDialog) {
         control.addEventListener('change', render);
     });
 
+    // Delivery address: suggest addresses from earlier deliveries as it's typed
+    const addressList = orderForm.querySelector('[data-address-list]');
+
+    if (addressField?.dataset.suggestUrl && addressList) {
+        let suggestions = [];
+        let activeIndex = -1;
+        let debounce = null;
+        let inFlight = false; // one request at a time, never cancelled
+        let rerun = false; // the field changed while a request was running
+        const cache = new Map(); // normalized query -> addresses already fetched
+        let applying = false; // choosing a suggestion fires "input" too; don't search for it again
+
+        const setActive = (index) => {
+            addressList.children[activeIndex]?.setAttribute('aria-selected', 'false');
+            activeIndex = index;
+            const option = addressList.children[index];
+
+            if (option) {
+                option.setAttribute('aria-selected', 'true');
+                addressField.setAttribute('aria-activedescendant', option.id);
+                option.scrollIntoView({ block: 'nearest' });
+            } else {
+                addressField.removeAttribute('aria-activedescendant');
+            }
+        };
+
+        const closeList = () => {
+            suggestions = [];
+            addressList.hidden = true;
+            addressList.replaceChildren();
+            addressField.setAttribute('aria-expanded', 'false');
+            setActive(-1);
+        };
+
+        const showList = (addresses) => {
+            suggestions = addresses;
+            activeIndex = -1;
+            addressList.replaceChildren(...addresses.map((address, index) => {
+                const li = document.createElement('li');
+                li.id = `delivery-address-option-${index}`;
+                li.setAttribute('role', 'option');
+                li.setAttribute('aria-selected', 'false');
+                li.className = 'cursor-pointer whitespace-pre-line px-3 py-2.5 text-base font-semibold text-ink hover:bg-cream-100 aria-selected:bg-teal-100';
+                li.textContent = address;
+                li.dataset.index = String(index);
+                return li;
+            }));
+            addressList.hidden = false;
+            addressField.setAttribute('aria-expanded', 'true');
+        };
+
+        const normalize = (value) => value.trim().replace(/\s+/g, ' ').toLowerCase();
+
+        const typedQuery = () => addressField.value.trim().replace(/\s+/g, ' ');
+
+        const present = (addresses) => {
+            // Nothing to offer once the field already holds exactly that address
+            const matches = addresses.filter((address) => normalize(address) !== normalize(addressField.value));
+
+            if (matches.length && document.activeElement === addressField) {
+                showList(matches);
+            } else {
+                closeList();
+            }
+        };
+
+        const search = async () => {
+            const typed = typedQuery();
+
+            if (typed.length < 2 || document.activeElement !== addressField) {
+                closeList();
+                return;
+            }
+
+            const key = typed.toLowerCase();
+
+            if (cache.has(key)) {
+                present(cache.get(key));
+                return;
+            }
+
+            // A request that is already running is left to finish (cancelling it would only waste the
+            // work and, on a slow server, mean no suggestion ever arrives while typing); once it is
+            // back, search again for whatever has been typed in the meantime.
+            if (inFlight) {
+                rerun = true;
+                return;
+            }
+
+            inFlight = true;
+
+            try {
+                const response = await fetch(`${addressField.dataset.suggestUrl}?q=${encodeURIComponent(typed)}`, {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+                const { addresses } = await response.json();
+
+                if (cache.size >= 50) cache.clear();
+                cache.set(key, addresses);
+
+                // Only show results that still match what's in the field
+                if (typedQuery().toLowerCase() === key) present(addresses);
+            } catch {
+                // Suggestions are a convenience: when offline or failing, the field simply works as plain text
+                closeList();
+            } finally {
+                inFlight = false;
+
+                if (rerun) {
+                    rerun = false;
+                    search();
+                }
+            }
+        };
+
+        const choose = (address) => {
+            applying = true;
+            addressField.value = address;
+            addressField.dispatchEvent(new Event('input', { bubbles: true })); // keeps the receipt in step
+            applying = false;
+            addressField.setSelectionRange(address.length, address.length);
+            closeList();
+        };
+
+        addressField.addEventListener('input', () => {
+            if (applying) return;
+            clearTimeout(debounce);
+            debounce = setTimeout(search, 100);
+        });
+
+        addressField.addEventListener('keydown', (event) => {
+            if (addressList.hidden) return; // plain textarea behaviour (Enter adds a line)
+
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                const step = event.key === 'ArrowDown' ? 1 : -1;
+                setActive((activeIndex + step + suggestions.length) % suggestions.length);
+            } else if (event.key === 'Enter' && activeIndex >= 0) {
+                event.preventDefault();
+                choose(suggestions[activeIndex]);
+            } else if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                closeList();
+            } else if (event.key === 'Tab') {
+                closeList();
+            }
+        });
+
+        // mousedown rather than click: the textarea would lose focus (and the list) first
+        addressList.addEventListener('mousedown', (event) => {
+            const option = event.target.closest('[role="option"]');
+            if (!option) return;
+            event.preventDefault();
+            choose(suggestions[Number(option.dataset.index)]);
+        });
+
+        addressField.addEventListener('blur', () => {
+            clearTimeout(debounce);
+            closeList();
+        });
+    }
+
     orderForm.querySelector('[data-use-total]')?.addEventListener('click', () => {
         amountField.value = (grandTotal(receiptLines()) / 100).toFixed(2);
         render();

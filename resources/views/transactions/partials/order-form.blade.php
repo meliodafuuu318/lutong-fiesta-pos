@@ -185,10 +185,15 @@
                     {{-- Delivery: address --}}
                     <div data-section="DELIVERY" hidden>
                         <label for="delivery-address" class="block text-xs font-bold uppercase tracking-wide text-ink-soft">Delivery Address</label>
-                        <textarea
-                            id="delivery-address" name="address" rows="3" maxlength="500" required
-                            class="mt-1 w-full rounded-lg border-2 bg-white px-3 py-2.5 text-base font-semibold text-ink @error('address', $bagName) border-danger @else border-cream-200 focus:border-teal-500 @enderror"
-                        >{{ old('address', $editing ? $editTransaction->delivery?->address : null) }}</textarea>
+                        <div class="relative mt-1">
+                            <textarea
+                                id="delivery-address" name="address" rows="3" maxlength="500" required
+                                role="combobox" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="delivery-address-list"
+                                data-suggest-url="{{ route('delivery-addresses.index') }}"
+                                class="w-full rounded-lg border-2 bg-white px-3 py-2.5 text-base font-semibold text-ink @error('address', $bagName) border-danger @else border-cream-200 focus:border-teal-500 @enderror"
+                            >{{ old('address', $editing ? $editTransaction->delivery?->address : null) }}</textarea>
+                            <ul id="delivery-address-list" role="listbox" aria-label="Previous delivery addresses" data-address-list hidden class="absolute inset-x-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-lg border-2 border-cream-200 bg-white shadow-lg"></ul>
+                        </div>
                         @error('address', $bagName)
                             <p class="mt-1.5 text-sm font-semibold text-danger" role="alert">{{ $message }}</p>
                         @enderror
