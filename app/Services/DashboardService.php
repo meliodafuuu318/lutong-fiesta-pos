@@ -6,6 +6,8 @@ use App\Models\Expense;
 use App\Models\Transaction;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Collection;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The numbers behind the dashboard. Same figures as the API's dashboard
@@ -18,8 +20,8 @@ class DashboardService
     public function dailySales(): array
     {
         return [
-            'sales' => Transaction::today()->sum('total'),
-            'payments' => Transaction::today()->where('payment_status', 'PAID')->sum('total'),
+            'sales' => Transaction::today()->whereNotIn('status', ['REFUNDED', 'CANCELLED'])->sum('total'),
+            'payments' => $this->paymentTotal(Transaction::today()),
         ];
     }
 
@@ -27,8 +29,8 @@ class DashboardService
     public function weeklySales(): array
     {
         return [
-            'sales' => Transaction::weekly()->sum('total'),
-            'payments' => Transaction::weekly()->where('payment_status', 'PAID')->sum('total'),
+            'sales' => Transaction::weekly()->whereNotIn('status', ['REFUNDED', 'CANCELLED'])->sum('total'),
+            'payments' => $this->paymentTotal(Transaction::weekly()),
         ];
     }
 
@@ -36,9 +38,19 @@ class DashboardService
     public function monthlySales(): array
     {
         return [
-            'sales' => Transaction::monthly()->sum('total'),
-            'payments' => Transaction::monthly()->where('payment_status', 'PAID')->sum('total'),
+            'sales' => Transaction::monthly()->whereNotIn('status', ['REFUNDED', 'CANCELLED'])->sum('total'),
+            'payments' => $this->paymentTotal(Transaction::monthly()),
         ];
+    }
+
+    private function paymentTotal(Builder $query): float
+    {
+        return (float) $query
+        ->whereNotIn('status', ['REFUNDED', 'CANCELLED'])
+        ->join('transaction_payments', 'transaction_payments.transaction_id', '=', 'transactions.id')
+        ->sum(DB::raw('transaction_payments.payment_amount
+            + CASE WHEN transaction_payments.outstanding_balance < 0
+                   THEN transaction_payments.outstanding_balance ELSE 0 END'));
     }
 
     public function dailyExpenses(): float
