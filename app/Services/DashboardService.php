@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Expense;
 use App\Models\Transaction;
 use Carbon\CarbonPeriod;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -19,7 +20,7 @@ class DashboardService
     {
         return [
             'sales' => Transaction::today()->sum('total'),
-            'payments' => Transaction::today()->where('payment_status', 'PAID')->sum('total'),
+            'payments' => $this->paymentTotal(Transaction::today()),
         ];
     }
 
@@ -28,7 +29,7 @@ class DashboardService
     {
         return [
             'sales' => Transaction::weekly()->sum('total'),
-            'payments' => Transaction::weekly()->where('payment_status', 'PAID')->sum('total'),
+            'payments' => $this->paymentTotal(Transaction::weekly()),
         ];
     }
 
@@ -37,8 +38,15 @@ class DashboardService
     {
         return [
             'sales' => Transaction::monthly()->sum('total'),
-            'payments' => Transaction::monthly()->where('payment_status', 'PAID')->sum('total'),
+            'payments' => $this->paymentTotal(Transaction::monthly()),
         ];
+    }
+
+    private function paymentTotal(Builder $query): float
+    {
+        return (float) $query
+            ->join('transaction_payments', 'transaction_payments.transaction_id', '=', 'transactions.id')
+            ->sum('transaction_payments.payment_amount');
     }
 
     public function dailyExpenses(): float
