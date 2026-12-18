@@ -7,6 +7,7 @@ use App\Models\Delivery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class DeliveryAddressController extends Controller
 {
@@ -50,9 +51,11 @@ class DeliveryAddressController extends Controller
 
     private function matching(string $pattern): Builder
     {
+        $like = DB::connection()->getDriverName() === 'pgsql' ? 'ILIKE' : 'LIKE';
+
         return Delivery::query()
             ->select('address')
-            ->whereRaw("address LIKE ? ESCAPE '!'", [$pattern])
+            ->whereRaw("address {$like} ? ESCAPE '!'", [$pattern])
             ->groupBy('address')
             ->orderByRaw('COUNT(*) DESC')
             ->orderByRaw('MAX(id) DESC')
