@@ -17,6 +17,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class TransactionController extends Controller
 {
@@ -24,11 +25,13 @@ class TransactionController extends Controller
 
     public function index(Request $request): View
     {
+        $like = DB::connection()->getDriverName() === 'pgsql' ? 'ILIKE' : 'LIKE';
+
         $query = Transaction::with('delivery')
             ->withSum('transactionPayments', 'payment_amount');
 
         if ($request->filled('search')) {
-            $query->where('reference_number', 'like', '%' . $request->search . '%');
+            $query->where('reference_number', $like, '%' . $request->search . '%');
         }
 
         if ($request->filled('type')) {

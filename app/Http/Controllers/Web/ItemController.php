@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Illuminate\Support\Facades\DB;
 
 class ItemController extends Controller
 {
@@ -19,6 +20,8 @@ class ItemController extends Controller
 
     public function index(Request $request): View
     {
+        $like = DB::connection()->getDriverName() === 'pgsql' ? 'ILIKE' : 'LIKE';
+
         $categories = Category::orderBy('id')->get();
 
         $search = $request->input('search');
@@ -31,7 +34,7 @@ class ItemController extends Controller
         $query = Item::with('category');
 
         if ($search) {
-            $query->where('name', 'like', "%{$search}%");
+            $query->where('name', $like, "%{$search}%");
         }
 
         if ($categoryFilter !== 'ALL') {
